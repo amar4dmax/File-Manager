@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_launcher_name">File Manager</string>
+    <string name="app_launcher_name">Files</string>
     <string name="press_back_again">Press back again to exit</string>
     <string name="go_to_home_folder">Go to home folder</string>
     <string name="set_as_home_folder">Set as home folder</string>
@@ -56,8 +56,45 @@
     <!-- Settings -->
     <string name="enable_root_access">Enable root access</string>
     <string name="press_back_twice">Require pressing Back twice to leave the app</string>
-    <!--
-        Haven't found some strings? There's more at
-        https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res
-    -->
+
+    <!-- iOS 27 Files Strings -->
+    <string name="ios_browse">Browse</string>
+    <string name="ios_locations">Locations</string>
+    <string name="ios_favorites">Favorites</string>
+    <string name="ios_tags">Tags</string>
+    <string name="ios_on_my_phone">On My Phone</string>
+    <string name="ios_external_drive">External Drive</string>
+    <string name="ios_no_favorites_hint">Long-press any folder to pin it to Favorites</string>
+    <string name="ios_search_placeholder">Search</string>
+    <string name="ios_filter_all">All</string>
+    <string name="ios_done">Done</string>
+    <string name="ios_customize">Customize</string>
+    <string name="ios_customize_folder">Customize Folder &amp; Tags</string>
+    <string name="ios_folder_color">Folder Color</string>
+    <string name="ios_folder_emoji">Icon / Emoji</string>
+    <string name="ios_get_info">Get Info</string>
+    <string name="ios_quick_look">Quick Look</string>
+    <string name="ios_always_open_with">Always Open With</string>
+    <string name="ios_system_default">System Default</string>
+    <string name="ios_select_multiple">Select Multiple</string>
+    <string name="ios_kind_folder">Folder</string>
+    <string name="ios_kind_file">File</string>
+    <string name="ios_info_kind">Kind</string>
+    <string name="ios_info_size">Size</string>
+    <string name="ios_info_modified">Modified</string>
+    <string name="ios_info_where">Where</string>
+    <string name="ios_liquid_glass">Liquid Glass</string>
+    <string name="ios_glass_clear">Clear</string>
+    <string name="ios_glass_standard">Standard</string>
+    <string name="ios_glass_tinted">Tinted</string>
+    <string name="tag_red">Red</string>
+    <string name="tag_orange">Orange</string>
+    <string name="tag_yellow">Yellow</string>
+    <string name="tag_green">Green</string>
+    <string name="tag_blue">Blue</string>
+    <string name="tag_purple">Purple</string>
+    <string name="tag_pink">Pink</string>
+    <string name="tag_teal">Teal</string>
+    <string name="tag_indigo">Indigo</string>
+    <string name="tag_gray">Gray</string>
 </resources>

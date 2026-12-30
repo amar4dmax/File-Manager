@@ -97,6 +97,11 @@ import org.fossify.filemanager.databinding.ItemFileDirListBinding
 import org.fossify.filemanager.databinding.ItemFileGridBinding
 import org.fossify.filemanager.databinding.ItemSectionBinding
 import org.fossify.filemanager.dialogs.CompressAsDialog
+import org.fossify.filemanager.dialogs.IosContextMenuSheet
+import org.fossify.filemanager.dialogs.IosCustomizeFolderSheet
+import org.fossify.filemanager.dialogs.IosGetInfoSheet
+import org.fossify.filemanager.dialogs.IosMenuAction
+import org.fossify.filemanager.dialogs.IosQuickLookDialog
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.extensions.isPathOnRoot
 import org.fossify.filemanager.extensions.isZipFile
@@ -113,6 +118,9 @@ import org.fossify.filemanager.helpers.OPEN_AS_VIDEO
 import org.fossify.filemanager.helpers.RootHelpers
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
+import org.fossify.filemanager.ui.IosFileBadgeDrawable
+import org.fossify.filemanager.ui.IosFolderDrawable
+import org.fossify.filemanager.ui.IosTheme
 import java.io.BufferedInputStream
 import java.io.Closeable
 import java.io.File
@@ -265,7 +273,113 @@ class ItemsAdapter(
                 listItem = fileDirItem
             )
         }
+        if (!fileDirItem.isSectionTitle && !fileDirItem.isGridTypeDivider) {
+            holder.itemView.setOnLongClickListener {
+                if (selectedKeys.isNotEmpty() || isPickMultipleIntent) {
+                    holder.viewLongClicked()
+                    true
+                } else {
+                    showIosContextMenu(fileDirItem, holder)
+                    true
+                }
+            }
+        }
         bindViewHolder(holder)
+    }
+
+    private fun showIosContextMenu(listItem: ListItem, holder: MyRecyclerViewAdapter.ViewHolder) {
+        val path = listItem.mPath
+        val isDir = listItem.mIsDirectory
+        val isFav = config.favorites.contains(path)
+        val isDark = IosTheme.isDarkMode(activity)
+        val subtitle = if (isDir) {
+            getChildrenCnt(listItem)
+        } else {
+            "${listItem.mSize.formatSize()} • ${listItem.mModified.formatDate(activity, dateFormat, timeFormat)}"
+        }
+
+        val primaryActions = mutableListOf<IosMenuAction>()
+        if (!isDir) {
+            primaryActions.add(IosMenuAction(activity.getString(R.string.ios_quick_look), R.drawable.ic_ios_eye) {
+                IosQuickLookDialog(activity, path).show()
+            })
+        }
+        primaryActions.add(IosMenuAction(activity.getString(R.string.ios_get_info), R.drawable.ic_ios_info) {
+            IosGetInfoSheet(activity, path) { listener?.refreshFragment() }.show()
+        })
+        primaryActions.add(IosMenuAction(activity.getString(R.string.rename), R.drawable.ic_ios_rename) {
+            selectedKeys.clear()
+            selectedKeys.add(path.hashCode())
+            displayRenameDialog()
+        })
+        if (isDir) {
+            primaryActions.add(IosMenuAction(activity.getString(R.string.ios_customize_folder), R.drawable.ic_ios_customize) {
+                IosCustomizeFolderSheet(activity, path) { listener?.refreshFragment() }.show()
+            })
+            primaryActions.add(
+                IosMenuAction(
+                    title = activity.getString(if (isFav) R.string.remove_from_favorites else R.string.add_to_favorites),
+                    iconRes = R.drawable.ic_ios_star
+                ) {
+                    if (isFav) config.removeFavorite(path) else config.addFavorite(path)
+                    listener?.refreshFragment()
+                }
+            )
+        } else {
+            primaryActions.add(IosMenuAction(activity.getString(R.string.ios_tags), R.drawable.ic_ios_tag) {
+                IosGetInfoSheet(activity, path) { listener?.refreshFragment() }.show()
+            })
+        }
+
+        val secondaryActions = mutableListOf(
+            IosMenuAction(activity.getString(R.string.copy_to), R.drawable.ic_ios_copy) {
+                selectedKeys.clear()
+                selectedKeys.add(path.hashCode())
+                copyMoveTo(true)
+            },
+            IosMenuAction(activity.getString(R.string.move_to), R.drawable.ic_ios_folder_tab) {
+                selectedKeys.clear()
+                selectedKeys.add(path.hashCode())
+                tryMoveFiles()
+            },
+            IosMenuAction(activity.getString(R.string.share), R.drawable.ic_ios_share) {
+                selectedKeys.clear()
+                selectedKeys.add(path.hashCode())
+                shareFiles()
+            },
+            IosMenuAction(activity.getString(R.string.ios_select_multiple), R.drawable.ic_ios_list) {
+                holder.viewLongClicked()
+            }
+        )
+
+        if (!isDir && path.isZipFile()) {
+            secondaryActions.add(IosMenuAction(activity.getString(R.string.decompress), R.drawable.ic_ios_archive) {
+                selectedKeys.clear()
+                selectedKeys.add(path.hashCode())
+                decompressSelection()
+            })
+        } else {
+            secondaryActions.add(IosMenuAction(activity.getString(R.string.compress), R.drawable.ic_ios_archive) {
+                selectedKeys.clear()
+                selectedKeys.add(path.hashCode())
+                compressSelection()
+            })
+        }
+
+        val destructiveActions = listOf(
+            IosMenuAction(activity.getString(R.string.delete), R.drawable.ic_ios_trash, isDestructive = true) {
+                selectedKeys.clear()
+                selectedKeys.add(path.hashCode())
+                if (config.skipDeleteConfirmation) deleteFiles() else askConfirmDelete()
+            }
+        )
+
+        IosContextMenuSheet(
+            activity = activity,
+            headerTitle = listItem.mName,
+            headerSubtitle = subtitle,
+            sections = listOf(primaryActions, secondaryActions, destructiveActions)
+        ).show()
     }
 
     override fun getItemCount() = listItems.size
@@ -1026,6 +1140,11 @@ class ItemsAdapter(
 
     private fun setupView(binding: ItemViewBinding, listItem: ListItem) {
         val isSelected = selectedKeys.contains(listItem.path.hashCode())
+        val isDark = IosTheme.isDarkMode(activity)
+        val primaryLabel = IosTheme.labelPrimary(activity)
+        val secondaryLabel = IosTheme.labelSecondary(activity)
+        val accentBlue = IosTheme.accentBlue(activity)
+
         binding.apply {
             if (listItem.isSectionTitle) {
                 itemIcon?.setImageDrawable(folderDrawable)
@@ -1035,14 +1154,17 @@ class ItemsAdapter(
                     } else {
                         listItem.mName.highlightTextPart(
                             textToHighlight = textToHighlight,
-                            color = properPrimaryColor
+                            color = accentBlue
                         )
                     }
-                itemSection?.setTextColor(textColor)
-                itemSection?.setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
+                itemSection?.setTextColor(secondaryLabel)
+                itemSection?.setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize * 0.9f)
             } else if (!listItem.isGridTypeDivider) {
-                root.setupViewBackground(activity)
                 itemFrame.isSelected = isSelected
+                itemFrame.setBackgroundColor(
+                    if (isSelected) IosTheme.withAlpha(accentBlue, if (isDark) 0x33 else 0x1A)
+                    else android.graphics.Color.TRANSPARENT
+                )
                 val fileName = listItem.name
                 itemName?.text =
                     if (textToHighlight.isEmpty()) {
@@ -1050,25 +1172,54 @@ class ItemsAdapter(
                     } else {
                         fileName.highlightTextPart(
                             textToHighlight = textToHighlight,
-                            color = properPrimaryColor
+                            color = accentBlue
                         )
                     }
-                itemName?.setTextColor(textColor)
+                itemName?.setTextColor(primaryLabel)
                 itemName?.setTextSize(
-                    TypedValue.COMPLEX_UNIT_PX,
-                    if (isListViewType) fontSize else smallerFontSize
+                    TypedValue.COMPLEX_UNIT_SP,
+                    if (isListViewType) 16f else 13f
                 )
 
-                itemDetails?.setTextColor(textColor)
-                itemDetails?.setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
+                itemDetails?.setTextColor(secondaryLabel)
+                itemDetails?.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isListViewType) 12.5f else 11f)
 
-                itemDate?.setTextColor(textColor)
-                itemDate?.setTextSize(TypedValue.COMPLEX_UNIT_PX, smallerFontSize)
+                itemDate?.setTextColor(secondaryLabel)
+                itemDate?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+
+                itemDivider?.setBackgroundColor(IosTheme.separator(activity))
+                itemChevron?.beVisibleIf(isListViewType && listItem.isDirectory && !isSelected)
+                itemChevron?.setColorFilter(IosTheme.labelTertiary(activity))
 
                 itemCheck?.beVisibleIf(isSelected)
                 if (isSelected) {
-                    itemCheck?.background?.applyColorFilter(properPrimaryColor)
-                    itemCheck?.applyColorFilter(contrastColor)
+                    itemCheck?.background?.applyColorFilter(accentBlue)
+                    itemCheck?.applyColorFilter(android.graphics.Color.WHITE)
+                }
+
+                // Inline colored tag dots (authentic iOS 26/27 Files)
+                itemTagsContainer?.let { container ->
+                    container.removeAllViews()
+                    val tags = config.getItemTags(listItem.path)
+                    if (tags.isNotEmpty()) {
+                        container.beVisible()
+                        tags.take(3).forEach { tagKey ->
+                            val tag = IosTheme.getTagByKey(tagKey) ?: return@forEach
+                            val dotSize = IosTheme.dpInt(activity, if (isListViewType) 8f else 7f)
+                            val dot = View(activity).apply {
+                                layoutParams = android.widget.LinearLayout.LayoutParams(dotSize, dotSize).apply {
+                                    marginEnd = IosTheme.dpInt(activity, 3f)
+                                }
+                                background = android.graphics.drawable.GradientDrawable().apply {
+                                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                                    setColor(tag.colorHex)
+                                }
+                            }
+                            container.addView(dot)
+                        }
+                    } else {
+                        container.beGone()
+                    }
                 }
 
                 if (!isListViewType && !listItem.isDirectory) {
@@ -1078,31 +1229,46 @@ class ItemsAdapter(
                 }
 
                 if (listItem.isDirectory) {
-                    itemIcon?.setImageDrawable(folderDrawable)
-                    itemDetails?.text = getChildrenCnt(listItem)
+                    val colorKey = config.getFolderColor(listItem.path)
+                    val emoji = config.getFolderEmoji(listItem.path)
+                    itemIcon?.setImageDrawable(
+                        IosFolderDrawable(
+                            colorPreset = IosTheme.getFolderColorByKey(colorKey),
+                            emoji = emoji,
+                            isDarkMode = isDark
+                        )
+                    )
+                    val cntText = getChildrenCnt(listItem)
+                    itemDetails?.text = cntText
+                    itemDetails?.beVisibleIf(isListViewType || listItem.children > 0)
                     itemDate?.beGone()
                 } else {
                     itemDetails?.text = listItem.size.formatSize()
-                    itemDate?.beVisible()
+                    itemDetails?.beVisible()
+                    itemDate?.beVisibleIf(isListViewType)
                     itemDate?.text = listItem.modified.formatDate(activity, dateFormat, timeFormat)
 
-                    val drawable = fileDrawables.getOrElse(
-                        key = fileName.substringAfterLast(".").lowercase(Locale.getDefault()),
-                        defaultValue = { fileDrawable }
-                    )
-                    val options = RequestOptions()
-                        .signature(listItem.getKey())
-                        .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
-                        .error(drawable)
-                        .transform(CenterCrop(), RoundedCorners(10))
+                    val ext = fileName.substringAfterLast(".", "").lowercase(Locale.getDefault())
+                    val iosBadge = IosFileBadgeDrawable(ext, isDark)
+                    val isVisualMedia = ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "mp4", "mkv", "mov", "avi", "webm", "apk")
+                    if (isVisualMedia && !activity.isDestroyed && itemIcon != null) {
+                        val options = RequestOptions()
+                            .signature(listItem.getKey())
+                            .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
+                            .error(iosBadge)
+                            .placeholder(iosBadge)
+                            .transform(CenterCrop(), RoundedCorners(IosTheme.dpInt(activity, 10f)))
 
-                    val itemToLoad = getImagePathToLoad(listItem.path)
-                    if (!activity.isDestroyed && itemIcon != null) {
                         Glide.with(activity)
-                            .load(itemToLoad)
+                            .load(getImagePathToLoad(listItem.path))
                             .transition(DrawableTransitionOptions.withCrossFade())
                             .apply(options)
                             .into(itemIcon!!)
+                    } else if (itemIcon != null) {
+                        if (!activity.isDestroyed) {
+                            Glide.with(activity).clear(itemIcon!!)
+                        }
+                        itemIcon?.setImageDrawable(iosBadge)
                     }
                 }
             }
@@ -1146,10 +1312,12 @@ class ItemsAdapter(
     }
 
     fun initDrawables() {
-        folderDrawable =
-            resources.getColoredDrawableWithColor(R.drawable.ic_folder_vector, properPrimaryColor)
-        folderDrawable.alpha = 180
-        fileDrawable = resources.getDrawable(R.drawable.ic_file_generic)
+        folderDrawable = IosFolderDrawable(
+            colorPreset = IosTheme.folderColors.first(),
+            emoji = "",
+            isDarkMode = IosTheme.isDarkMode(activity)
+        )
+        fileDrawable = IosFileBadgeDrawable("", IosTheme.isDarkMode(activity))
         fileDrawables = getFilePlaceholderDrawables(activity)
     }
 
@@ -1273,6 +1441,9 @@ class ItemsAdapter(
         val itemDetails: TextView?
         val itemDate: TextView?
         val itemSection: TextView?
+        val itemChevron: ImageView?
+        val itemDivider: View?
+        val itemTagsContainer: android.widget.LinearLayout?
     }
 
     private class ItemSectionBindingAdapter(val binding: ItemSectionBinding) : ItemViewBinding {
@@ -1283,6 +1454,9 @@ class ItemsAdapter(
         override val itemDate: TextView? = null
         override val itemCheck: ImageView? = null
         override val itemSection: TextView = binding.itemSection
+        override val itemChevron: ImageView? = null
+        override val itemDivider: View? = null
+        override val itemTagsContainer: android.widget.LinearLayout? = null
         override fun getRoot(): View = binding.root
     }
 
@@ -1294,6 +1468,9 @@ class ItemsAdapter(
         override val itemDate: TextView? = null
         override val itemCheck: ImageView? = null
         override val itemSection: TextView? = null
+        override val itemChevron: ImageView? = null
+        override val itemDivider: View? = null
+        override val itemTagsContainer: android.widget.LinearLayout? = null
 
         override fun getRoot(): View = binding.root
     }
@@ -1306,8 +1483,11 @@ class ItemsAdapter(
         override val itemIcon: ImageView = binding.itemIcon
         override val itemDetails: TextView = binding.itemDetails
         override val itemDate: TextView = binding.itemDate
-        override val itemCheck: ImageView? = null
+        override val itemCheck: ImageView = binding.itemCheck
         override val itemSection: TextView? = null
+        override val itemChevron: ImageView = binding.itemChevron
+        override val itemDivider: View = binding.itemDivider
+        override val itemTagsContainer: android.widget.LinearLayout = binding.itemTagsContainer
 
         override fun getRoot(): View = binding.root
     }
@@ -1316,10 +1496,13 @@ class ItemsAdapter(
         override val itemFrame: FrameLayout = binding.itemFrame
         override val itemName: TextView = binding.itemName
         override val itemIcon: ImageView = binding.itemIcon
-        override val itemDetails: TextView? = null
+        override val itemDetails: TextView = binding.itemDetails
         override val itemDate: TextView? = null
         override val itemCheck: ImageView = binding.itemCheck
         override val itemSection: TextView? = null
+        override val itemChevron: ImageView? = null
+        override val itemDivider: View? = null
+        override val itemTagsContainer: android.widget.LinearLayout = binding.itemTagsContainer
 
         override fun getRoot(): View = binding.root
     }
@@ -1328,10 +1511,13 @@ class ItemsAdapter(
         override val itemFrame: FrameLayout = binding.itemFrame
         override val itemName: TextView = binding.itemName
         override val itemIcon: ImageView = binding.itemIcon
-        override val itemDetails: TextView? = null
+        override val itemDetails: TextView = binding.itemDetails
         override val itemDate: TextView? = null
-        override val itemCheck: ImageView? = null
+        override val itemCheck: ImageView = binding.itemCheck
         override val itemSection: TextView? = null
+        override val itemChevron: ImageView? = null
+        override val itemDivider: View? = null
+        override val itemTagsContainer: android.widget.LinearLayout = binding.itemTagsContainer
 
         override fun getRoot(): View = binding.root
     }

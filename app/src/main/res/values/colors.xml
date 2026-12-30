@@ -1,4 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- iOS 27 System Palette (Light) -->
+    <color name="ios_blue">#007AFF</color>
+    <color name="ios_blue_dark">#0A84FF</color>
+    <color name="ios_blue_light_tint">#1A007AFF</color>
+    <color name="ios_folder_top">#76C7FF</color>
+    <color name="ios_folder_mid">#3DA2FB</color>
+    <color name="ios_folder_bottom">#1A7AE8</color>
+    <color name="ios_folder_back">#2484EC</color>
 
+    <color name="ios_bg_light">#F2F2F7</color>
+    <color name="ios_card_light">#FFFFFF</color>
+    <color name="ios_tertiary_light">#E9E9EE</color>
+    <color name="ios_label_light">#000000</color>
+    <color name="ios_secondary_label_light">#8E8E93</color>
+    <color name="ios_separator_light">#1F3C3C43</color>
+
+    <!-- iOS 27 System Palette (Dark) -->
+    <color name="ios_bg_dark">#000000</color>
+    <color name="ios_card_dark">#1C1C1E</color>
+    <color name="ios_tertiary_dark">#2C2C2E</color>
+    <color name="ios_label_dark">#FFFFFF</color>
+    <color name="ios_secondary_label_dark">#98989D</color>
+    <color name="ios_separator_dark">#4A545458</color>
+
+    <!-- iOS 27 Tag & Folder Colors -->
+    <color name="ios_tag_red">#FF3B30</color>
+    <color name="ios_tag_orange">#FF9500</color>
+    <color name="ios_tag_yellow">#FFCC00</color>
+    <color name="ios_tag_green">#34C759</color>
+    <color name="ios_tag_blue">#007AFF</color>
+    <color name="ios_tag_purple">#AF52DE</color>
+    <color name="ios_tag_pink">#FF2D55</color>
+    <color name="ios_tag_gray">#8E8E93</color>
+    <color name="ios_tag_teal">#30B0C7</color>
+    <color name="ios_tag_indigo">#5856D6</color>
+    <color name="ios_destructive">#FF3B30</color>
 </resources>

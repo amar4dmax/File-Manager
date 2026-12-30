@@ -3,43 +3,44 @@ package org.fossify.filemanager.activities
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
-import android.graphics.drawable.Drawable
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.RingtoneManager
 import android.os.Bundle
 import android.os.Handler
-import android.widget.ImageView
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.viewpager.widget.ViewPager
 import com.stericson.RootTools.RootTools
-import me.grantland.widget.AutofitHelper
-import org.fossify.commons.dialogs.RadioGroupDialog
 import org.fossify.commons.extensions.appLaunched
 import org.fossify.commons.extensions.appLockManager
-import org.fossify.commons.extensions.beGoneIf
+import org.fossify.commons.extensions.beGone
+import org.fossify.commons.extensions.beVisible
+import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.checkWhatsNew
-import org.fossify.commons.extensions.getBottomNavigationBackgroundColor
-import org.fossify.commons.extensions.getColoredDrawableWithColor
 import org.fossify.commons.extensions.getFilePublicUri
 import org.fossify.commons.extensions.getMimeType
-import org.fossify.commons.extensions.getProperBackgroundColor
-import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.getRealPathFromURI
 import org.fossify.commons.extensions.getStorageDirectories
 import org.fossify.commons.extensions.getTimeFormat
-import org.fossify.commons.extensions.handleHiddenFolderPasswordProtection
 import org.fossify.commons.extensions.hasOTGConnected
 import org.fossify.commons.extensions.hasPermission
 import org.fossify.commons.extensions.hideKeyboard
-import org.fossify.commons.extensions.humanizePath
 import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isPathOnOTG
 import org.fossify.commons.extensions.isPathOnSD
-import org.fossify.commons.extensions.launchMoreAppsFromUsIntent
 import org.fossify.commons.extensions.onGlobalLayout
-import org.fossify.commons.extensions.onTabSelectionChanged
 import org.fossify.commons.extensions.sdCardPath
 import org.fossify.commons.extensions.toast
-import org.fossify.commons.extensions.updateBottomTabItemColors
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.LICENSE_AUTOFITTEXTVIEW
 import org.fossify.commons.helpers.LICENSE_GESTURE_VIEWS
@@ -51,10 +52,8 @@ import org.fossify.commons.helpers.PERMISSION_WRITE_STORAGE
 import org.fossify.commons.helpers.TAB_FILES
 import org.fossify.commons.helpers.TAB_RECENT_FILES
 import org.fossify.commons.helpers.TAB_STORAGE_ANALYSIS
-import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.FAQItem
-import org.fossify.commons.models.RadioItem
 import org.fossify.commons.models.Release
 import org.fossify.filemanager.BuildConfig
 import org.fossify.filemanager.R
@@ -63,22 +62,26 @@ import org.fossify.filemanager.databinding.ActivityMainBinding
 import org.fossify.filemanager.dialogs.ChangeSortingDialog
 import org.fossify.filemanager.dialogs.ChangeViewTypeDialog
 import org.fossify.filemanager.dialogs.InsertFilenameDialog
+import org.fossify.filemanager.dialogs.IosContextMenuSheet
+import org.fossify.filemanager.dialogs.IosLiquidGlassSliderSheet
+import org.fossify.filemanager.dialogs.IosMenuAction
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.extensions.tryOpenPathIntent
 import org.fossify.filemanager.fragments.ItemsFragment
 import org.fossify.filemanager.fragments.MyViewPagerFragment
 import org.fossify.filemanager.fragments.RecentsFragment
 import org.fossify.filemanager.fragments.StorageFragment
-import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
 import org.fossify.filemanager.interfaces.ItemOperationsListener
+import org.fossify.filemanager.ui.IosTheme
+import org.fossify.filemanager.ui.LiquidGlassDrawable
 import java.io.File
 
 class MainActivity : SimpleActivity() {
-    override var isSearchBarEnabled = true
-    
+    override var isSearchBarEnabled = false
+
     companion object {
-        private const val BACK_PRESS_TIMEOUT = 5000
+        private const val BACK_PRESS_TIMEOUT = 5000L
         private const val PICKED_PATH = "picked_path"
     }
 
@@ -86,31 +89,45 @@ class MainActivity : SimpleActivity() {
 
     private var wasBackJustPressed = false
     private var mTabsToShow = ArrayList<Int>()
+    private var isSearchExpanded = false
 
     private var mStoredFontSize = 0
     private var mStoredDateFormat = ""
     private var mStoredTimeFormat = ""
-    private var mStoredShowTabs = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        config.ensureIosDefaults()
         setContentView(binding.root)
         appLaunched(BuildConfig.APPLICATION_ID)
-        setupOptionsMenu()
-        refreshMenuItems()
-        mTabsToShow = getTabsList()
 
-        if (!config.wasStorageAnalysisTabAdded) {
-            config.wasStorageAnalysisTabAdded = true
-            if (config.showTabs and TAB_STORAGE_ANALYSIS == 0) {
-                config.showTabs += TAB_STORAGE_ANALYSIS
-            }
+        val action = intent.action
+        val isPickFileIntent = action == RingtoneManager.ACTION_RINGTONE_PICKER
+            || action == Intent.ACTION_GET_CONTENT
+            || action == Intent.ACTION_PICK
+        val isCreateDocumentIntent = action == Intent.ACTION_CREATE_DOCUMENT
+
+        mTabsToShow = when {
+            isCreateDocumentIntent -> arrayListOf(TAB_FILES)
+            isPickFileIntent -> arrayListOf(TAB_RECENT_FILES, TAB_FILES)
+            else -> arrayListOf(TAB_RECENT_FILES, TAB_FILES, TAB_STORAGE_ANALYSIS)
         }
 
         storeStateVariables()
-        setupTabs()
+        applyIosSystemBars()
+        setupLiquidGlassChrome()
+        setupSearchOverlay()
 
-        setupEdgeToEdge(padBottomImeAndSystem = listOf(binding.mainTabsHolder))
+        ViewCompat.setOnApplyWindowInsetsListener(binding.iosBottomChrome) { view, insets ->
+            val navBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(
+                IosTheme.dpInt(this, 16f),
+                0,
+                IosTheme.dpInt(this, 16f),
+                navBar.bottom + IosTheme.dpInt(this, 12f)
+            )
+            insets
+        }
 
         if (savedInstanceState == null) {
             config.temporarilyShowHidden = false
@@ -122,34 +139,239 @@ class MainActivity : SimpleActivity() {
         }
     }
 
+    private fun applyIosSystemBars() {
+        val bg = IosTheme.background(this)
+        val isDark = IosTheme.isDarkMode(this)
+        binding.mainCoordinator.setBackgroundColor(bg)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+    }
+
+    fun refreshLiquidGlassChrome() {
+        applyIosSystemBars()
+        LiquidGlassDrawable.applyPill(binding.iosTabPill, this, 12f)
+        LiquidGlassDrawable.applyCircle(binding.iosSearchFab, this, 10f)
+        LiquidGlassDrawable.applyPill(binding.iosSearchPill, this, 12f)
+        updateTabSelectionUi(binding.mainViewPager.currentItem)
+
+        val primary = IosTheme.labelPrimary(this)
+        val secondary = IosTheme.labelSecondary(this)
+        binding.iosSearchFabIcon.setColorFilter(primary)
+        binding.iosSearchIconInside.setColorFilter(secondary)
+        binding.iosSearchClearBtn.setColorFilter(secondary)
+        binding.iosSearchCloseBtn.setColorFilter(IosTheme.accentBlue(this))
+        binding.iosSearchInput.setTextColor(primary)
+        binding.iosSearchInput.setHintTextColor(secondary)
+    }
+
+    private fun setupLiquidGlassChrome() {
+        binding.iosTabRecents.beVisibleIf(mTabsToShow.contains(TAB_RECENT_FILES))
+        binding.iosTabBrowse.beVisibleIf(mTabsToShow.contains(TAB_FILES))
+        binding.iosTabStorage.beVisibleIf(mTabsToShow.contains(TAB_STORAGE_ANALYSIS))
+        binding.iosTabPill.beVisibleIf(mTabsToShow.size > 1)
+
+        binding.iosTabRecents.setOnClickListener { selectTabById(TAB_RECENT_FILES) }
+        binding.iosTabBrowse.setOnClickListener {
+            val browseIdx = mTabsToShow.indexOf(TAB_FILES)
+            if (binding.mainViewPager.currentItem == browseIdx) {
+                getItemsFragment()?.showBrowseHome()
+            } else {
+                selectTabById(TAB_FILES)
+            }
+        }
+        binding.iosTabStorage.setOnClickListener { selectTabById(TAB_STORAGE_ANALYSIS) }
+        binding.iosSearchFab.setOnClickListener { openIosSearch() }
+
+        refreshLiquidGlassChrome()
+    }
+
+    fun selectTabById(tabId: Int) {
+        val index = mTabsToShow.indexOf(tabId)
+        if (index != -1) {
+            closeIosSearch()
+            binding.mainViewPager.setCurrentItem(index, true)
+            updateTabSelectionUi(index)
+        }
+    }
+
+    private fun updateTabSelectionUi(activeIndex: Int) {
+        val activeTabId = mTabsToShow.getOrNull(activeIndex) ?: TAB_FILES
+        val accent = IosTheme.accentBlue(this)
+        val inactive = IosTheme.labelPrimary(this)
+
+        val tabs = listOf(
+            Triple(TAB_RECENT_FILES, binding.iosTabRecents, Pair(binding.iosTabRecentsIcon, binding.iosTabRecentsLabel)),
+            Triple(TAB_FILES, binding.iosTabBrowse, Pair(binding.iosTabBrowseIcon, binding.iosTabBrowseLabel)),
+            Triple(TAB_STORAGE_ANALYSIS, binding.iosTabStorage, Pair(binding.iosTabStorageIcon, binding.iosTabStorageLabel))
+        )
+
+        tabs.forEach { (id, container, iconLabel) ->
+            val selected = id == activeTabId
+            val color = if (selected) accent else inactive
+            val iconRes = when (id) {
+                TAB_RECENT_FILES -> if (selected) R.drawable.ic_ios_clock_filled else R.drawable.ic_ios_clock
+                TAB_FILES -> if (selected) R.drawable.ic_ios_folder_tab_filled else R.drawable.ic_ios_folder_tab
+                else -> if (selected) R.drawable.ic_ios_storage_tab_filled else R.drawable.ic_ios_storage_tab
+            }
+            iconLabel.first.setImageResource(iconRes)
+            iconLabel.first.setColorFilter(color)
+            iconLabel.second.setTextColor(color)
+            if (selected) {
+                LiquidGlassDrawable.applyActiveTabPill(container, this)
+            } else {
+                container.background = null
+            }
+        }
+    }
+
+    private fun setupSearchOverlay() {
+        binding.iosSearchCloseBtn.setOnClickListener { closeIosSearch() }
+        binding.iosSearchClearBtn.setOnClickListener { binding.iosSearchInput.setText("") }
+
+        binding.iosSearchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString() ?: ""
+                binding.iosSearchClearBtn.beVisibleIf(q.isNotEmpty())
+                getCurrentFragment()?.searchQueryChanged(q)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        // Search scope pills
+        val scopes = listOf(
+            R.string.ios_filter_all to "",
+            R.string.images to "image",
+            R.string.videos to "video",
+            R.string.documents to "pdf",
+            R.string.audio to "mp3"
+        )
+        binding.iosSearchScopes.removeAllViews()
+        scopes.forEach { (labelRes, queryHint) ->
+            val chip = TextView(this).apply {
+                text = getString(labelRes)
+                setTextColor(IosTheme.labelPrimary(this@MainActivity))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(
+                    IosTheme.dpInt(this@MainActivity, 14f),
+                    IosTheme.dpInt(this@MainActivity, 7f),
+                    IosTheme.dpInt(this@MainActivity, 14f),
+                    IosTheme.dpInt(this@MainActivity, 7f)
+                )
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = IosTheme.dpInt(this@MainActivity, 8f) }
+                setOnClickListener {
+                    binding.iosSearchInput.setText(queryHint)
+                    binding.iosSearchInput.setSelection(queryHint.length)
+                }
+            }
+            LiquidGlassDrawable.applyPill(chip, this, 4f)
+            binding.iosSearchScopes.addView(chip)
+        }
+    }
+
+    fun openIosSearch() {
+        isSearchExpanded = true
+        binding.iosFloatingBarRow.beGone()
+        binding.iosSearchOverlay.beVisible()
+        binding.iosSearchInput.requestFocus()
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.showSoftInput(binding.iosSearchInput, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    fun closeIosSearch() {
+        if (!isSearchExpanded) return
+        isSearchExpanded = false
+        binding.iosSearchInput.setText("")
+        binding.iosSearchOverlay.beGone()
+        binding.iosFloatingBarRow.beVisible()
+        hideKeyboard()
+        getAllFragments().forEach { it?.searchQueryChanged("") }
+    }
+
+    fun showGlobalMoreMenu() {
+        val currentFragment = getCurrentFragment()
+        val itemsFrag = currentFragment as? ItemsFragment
+        val hasPath = itemsFrag != null && !itemsFrag.isShowingBrowseHome()
+
+        val viewActions = mutableListOf<IosMenuAction>()
+        if (currentFragment !is StorageFragment) {
+            viewActions.add(IosMenuAction(getString(R.string.change_view_type), R.drawable.ic_ios_grid) {
+                changeViewType()
+            })
+        }
+        if (hasPath && itemsFrag != null) {
+            viewActions.add(IosMenuAction(getString(R.string.sort_by), R.drawable.ic_ios_list) {
+                showSortingDialog()
+            })
+            val isFav = config.favorites.contains(itemsFrag.currentPath)
+            viewActions.add(
+                IosMenuAction(
+                    getString(if (isFav) R.string.remove_from_favorites else R.string.add_to_favorites),
+                    R.drawable.ic_ios_star
+                ) {
+                    if (isFav) config.removeFavorite(itemsFrag.currentPath)
+                    else config.addFavorite(itemsFrag.currentPath)
+                    itemsFrag.refreshBrowseHomeIfNeeded()
+                }
+            )
+        }
+        if (currentFragment !is StorageFragment) {
+            viewActions.add(
+                IosMenuAction(
+                    getString(if (config.temporarilyShowHidden) R.string.stop_showing_hidden else R.string.temporarily_show_hidden),
+                    R.drawable.ic_ios_eye,
+                    isChecked = config.shouldShowHidden()
+                ) {
+                    config.temporarilyShowHidden = !config.temporarilyShowHidden
+                    getAllFragments().forEach { it?.refreshFragment() }
+                }
+            )
+        }
+
+        val appActions = listOf(
+            IosMenuAction(
+                title = getString(R.string.ios_liquid_glass),
+                subtitle = "${config.liquidGlassOpacity}%",
+                iconRes = R.drawable.ic_ios_customize
+            ) {
+                IosLiquidGlassSliderSheet(this) {
+                    refreshLiquidGlassChrome()
+                    getAllFragments().forEach { it?.onResume(IosTheme.labelPrimary(this)) }
+                }.show()
+            },
+            IosMenuAction(getString(R.string.settings), R.drawable.ic_ios_settings) {
+                launchSettings()
+            },
+            IosMenuAction(getString(R.string.about), R.drawable.ic_ios_info) {
+                launchAbout()
+            }
+        )
+
+        IosContextMenuSheet(
+            activity = this,
+            sections = listOf(viewActions, appActions)
+        ).show()
+    }
+
     override fun onResume() {
         super.onResume()
-        if (mStoredShowTabs != config.showTabs) {
-            config.lastUsedViewPagerPage = 0
-            System.exit(0)
-            return
-        }
-
-        refreshMenuItems()
-        updateMenuColors()
-        setupTabColors()
-
-        getAllFragments().forEach {
-            it?.onResume(getProperTextColor())
-        }
+        refreshLiquidGlassChrome()
+        getAllFragments().forEach { it?.onResume(IosTheme.labelPrimary(this)) }
 
         if (mStoredFontSize != config.fontSize) {
-            getAllFragments().forEach {
-                (it as? ItemOperationsListener)?.setupFontSize()
-            }
+            getAllFragments().forEach { (it as? ItemOperationsListener)?.setupFontSize() }
         }
-
         if (mStoredDateFormat != config.dateFormat || mStoredTimeFormat != getTimeFormat()) {
-            getAllFragments().forEach {
-                (it as? ItemOperationsListener)?.setupDateTimeFormat()
-            }
+            getAllFragments().forEach { (it as? ItemOperationsListener)?.setupDateTimeFormat() }
         }
-
         if (binding.mainViewPager.adapter == null) {
             initFragments()
         }
@@ -162,102 +384,29 @@ class MainActivity : SimpleActivity() {
     }
 
     override fun onBackPressedCompat(): Boolean {
-        val currentFragment = getCurrentFragment()
-        if (binding.mainMenu.isSearchOpen) {
-            binding.mainMenu.closeSearch()
-            return true
-        } else if (currentFragment is RecentsFragment || currentFragment is StorageFragment) {
-            return false
-        } else if ((currentFragment as ItemsFragment).getBreadcrumbs().getItemCount() <= 1) {
-            if (!wasBackJustPressed && config.pressBackTwice) {
-                wasBackJustPressed = true
-                toast(R.string.press_back_again)
-                Handler().postDelayed({
-                    wasBackJustPressed = false
-                }, BACK_PRESS_TIMEOUT.toLong())
-                return true
-            } else {
-                appLockManager.lock()
-                finish()
-                return true
-            }
-        } else {
-            currentFragment.getBreadcrumbs().removeBreadcrumb()
-            openPath(currentFragment.getBreadcrumbs().getLastItem().path)
+        if (isSearchExpanded) {
+            closeIosSearch()
             return true
         }
+        val currentFragment = getCurrentFragment()
+        if (currentFragment is ItemsFragment && currentFragment.handleBackPress()) {
+            return true
+        }
+        if (!wasBackJustPressed && config.pressBackTwice) {
+            wasBackJustPressed = true
+            toast(R.string.press_back_again)
+            Handler(Looper.getMainLooper()).postDelayed({
+                wasBackJustPressed = false
+            }, BACK_PRESS_TIMEOUT)
+            return true
+        }
+        appLockManager.lock()
+        finish()
+        return true
     }
 
     fun refreshMenuItems() {
-        val currentFragment = getCurrentFragment() ?: return
-        val isCreateDocumentIntent = intent.action == Intent.ACTION_CREATE_DOCUMENT
-        val currentViewType = config.getFolderViewType(currentFragment.currentPath)
-        val favorites = config.favorites
-
-        binding.mainMenu.requireToolbar().menu.apply {
-            findItem(R.id.sort).isVisible = currentFragment is ItemsFragment
-            findItem(R.id.change_view_type).isVisible = currentFragment !is StorageFragment
-
-            findItem(R.id.add_favorite).isVisible = currentFragment is ItemsFragment && !favorites.contains(currentFragment.currentPath)
-            findItem(R.id.remove_favorite).isVisible = currentFragment is ItemsFragment && favorites.contains(currentFragment.currentPath)
-            findItem(R.id.go_to_favorite).isVisible = currentFragment is ItemsFragment && favorites.isNotEmpty()
-
-            findItem(R.id.toggle_filename).isVisible = currentViewType == VIEW_TYPE_GRID && currentFragment !is StorageFragment
-            findItem(R.id.go_home).isVisible = currentFragment is ItemsFragment && currentFragment.currentPath != config.homeFolder
-            findItem(R.id.set_as_home).isVisible = currentFragment is ItemsFragment && currentFragment.currentPath != config.homeFolder
-
-            findItem(R.id.temporarily_show_hidden).isVisible = !config.shouldShowHidden() && currentFragment !is StorageFragment
-            findItem(R.id.stop_showing_hidden).isVisible = config.temporarilyShowHidden && currentFragment !is StorageFragment
-
-            findItem(R.id.column_count).isVisible = currentViewType == VIEW_TYPE_GRID && currentFragment !is StorageFragment
-
-            findItem(R.id.more_apps_from_us).isVisible = resources.getBoolean(R.bool.is_google_play_build)
-            findItem(R.id.settings).isVisible = !isCreateDocumentIntent
-            findItem(R.id.about).isVisible = !isCreateDocumentIntent
-        }
-    }
-
-    private fun setupOptionsMenu() {
-        binding.mainMenu.apply {
-            requireToolbar().inflateMenu(R.menu.menu)
-            toggleHideOnScroll(false)
-            setupMenu()
-
-            onSearchClosedListener = {
-                getAllFragments().forEach {
-                    it?.searchQueryChanged("")
-                }
-            }
-
-            onSearchTextChangedListener = { text ->
-                getCurrentFragment()?.searchQueryChanged(text)
-            }
-
-            requireToolbar().setOnMenuItemClickListener { menuItem ->
-                if (getCurrentFragment() == null) {
-                    return@setOnMenuItemClickListener true
-                }
-
-                when (menuItem.itemId) {
-                    R.id.go_home -> goHome()
-                    R.id.go_to_favorite -> goToFavorite()
-                    R.id.sort -> showSortingDialog()
-                    R.id.add_favorite -> addFavorite()
-                    R.id.remove_favorite -> removeFavorite()
-                    R.id.toggle_filename -> toggleFilenameVisibility()
-                    R.id.set_as_home -> setAsHome()
-                    R.id.change_view_type -> changeViewType()
-                    R.id.temporarily_show_hidden -> tryToggleTemporarilyShowHidden()
-                    R.id.stop_showing_hidden -> tryToggleTemporarilyShowHidden()
-                    R.id.column_count -> changeColumnCount()
-                    R.id.more_apps_from_us -> launchMoreAppsFromUsIntent()
-                    R.id.settings -> launchSettings()
-                    R.id.about -> launchAbout()
-                    else -> return@setOnMenuItemClickListener false
-                }
-                return@setOnMenuItemClickListener true
-            }
-        }
+        // Chrome refreshes dynamically inside iOS 27 sheets
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -267,19 +416,12 @@ class MainActivity : SimpleActivity() {
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
-        val path = savedInstanceState.getString(PICKED_PATH) ?: internalStoragePath
-
-        if (binding.mainViewPager.adapter == null) {
+        val path = savedInstanceState.getString(PICKED_PATH) ?: return
+        if (path.isNotEmpty()) {
             binding.mainViewPager.onGlobalLayout {
-                openPath(path, true)
+                getItemsFragment()?.openPath(path, true)
             }
-        } else {
-            openPath(path, true)
         }
-    }
-
-    private fun updateMenuColors() {
-        binding.mainMenu.updateColors()
     }
 
     private fun storeStateVariables() {
@@ -287,7 +429,6 @@ class MainActivity : SimpleActivity() {
             mStoredFontSize = fontSize
             mStoredDateFormat = dateFormat
             mStoredTimeFormat = context.getTimeFormat()
-            mStoredShowTabs = showTabs
         }
     }
 
@@ -299,7 +440,6 @@ class MainActivity : SimpleActivity() {
                 if (binding.mainViewPager.adapter == null) {
                     initFragments()
                 }
-
                 binding.mainViewPager.onGlobalLayout {
                     initFileManager(!hadPermission)
                 }
@@ -312,25 +452,19 @@ class MainActivity : SimpleActivity() {
 
     private fun initFileManager(refreshRecents: Boolean) {
         if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
-            val data = intent.data
-            if (data?.scheme == "file") {
-                openPath(data.path!!)
-            } else {
-                val path = getRealPathFromURI(data!!)
-                if (path != null) {
-                    openPath(path)
-                } else {
-                    openPath(config.homeFolder)
+            val data = intent.data!!
+            val targetPath = if (data.scheme == "file") data.path else getRealPathFromURI(data)
+            if (targetPath != null) {
+                getItemsFragment()?.openPath(targetPath)
+                if (!File(targetPath).isDirectory) {
+                    tryOpenPathIntent(targetPath, false, finishActivity = true)
                 }
+            } else {
+                getItemsFragment()?.showBrowseHome()
             }
-
-            if (!File(data.path!!).isDirectory) {
-                tryOpenPathIntent(data.path!!, false, finishActivity = true)
-            }
-
-            binding.mainViewPager.currentItem = 0
+            selectTabById(TAB_FILES)
         } else {
-            openPath(config.homeFolder)
+            getItemsFragment()?.showBrowseHome()
         }
 
         if (refreshRecents) {
@@ -344,105 +478,18 @@ class MainActivity : SimpleActivity() {
             offscreenPageLimit = 2
             addOnPageChangeListener(object : ViewPager.OnPageChangeListener {
                 override fun onPageScrollStateChanged(state: Int) {}
-
                 override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {}
-
                 override fun onPageSelected(position: Int) {
-                    binding.mainTabsHolder.getTabAt(position)?.select()
+                    updateTabSelectionUi(position)
                     getAllFragments().forEach {
                         (it as? ItemOperationsListener)?.finishActMode()
                     }
-                    refreshMenuItems()
                 }
             })
-            currentItem = config.lastUsedViewPagerPage
-
-            onGlobalLayout {
-                refreshMenuItems()
-            }
+            val defaultBrowseIndex = mTabsToShow.indexOf(TAB_FILES).coerceAtLeast(0)
+            currentItem = defaultBrowseIndex
+            updateTabSelectionUi(defaultBrowseIndex)
         }
-    }
-
-    private fun setupTabs() {
-        binding.mainTabsHolder.removeAllTabs()
-        val action = intent.action
-        val isPickFileIntent = action == RingtoneManager.ACTION_RINGTONE_PICKER
-                || action == Intent.ACTION_GET_CONTENT
-                || action == Intent.ACTION_PICK
-        val isCreateDocumentIntent = action == Intent.ACTION_CREATE_DOCUMENT
-
-        if (isPickFileIntent) {
-            mTabsToShow.remove(TAB_STORAGE_ANALYSIS)
-            if (mTabsToShow.none { it and config.showTabs != 0 }) {
-                config.showTabs = TAB_FILES
-                mStoredShowTabs = TAB_FILES
-                mTabsToShow = arrayListOf(TAB_FILES)
-            }
-        } else if (isCreateDocumentIntent) {
-            mTabsToShow.clear()
-            mTabsToShow = arrayListOf(TAB_FILES)
-        }
-
-        mTabsToShow.forEachIndexed { index, value ->
-            if (config.showTabs and value != 0) {
-                binding.mainTabsHolder.newTab().setCustomView(R.layout.bottom_tablayout_item).apply {
-                    customView?.findViewById<ImageView>(R.id.tab_item_icon)?.setImageDrawable(getTabIcon(index))
-                    customView?.findViewById<TextView>(R.id.tab_item_label)?.text = getTabLabel(index)
-                    AutofitHelper.create(customView?.findViewById(R.id.tab_item_label))
-                    binding.mainTabsHolder.addTab(this)
-                }
-            }
-        }
-
-        binding.mainTabsHolder.apply {
-            onTabSelectionChanged(
-                tabUnselectedAction = {
-                    updateBottomTabItemColors(it.customView, false, getDeselectedTabDrawableIds()[it.position])
-                },
-                tabSelectedAction = {
-                    binding.mainMenu.closeSearch()
-                    binding.mainViewPager.currentItem = it.position
-                    updateBottomTabItemColors(it.customView, true, getSelectedTabDrawableIds()[it.position])
-                }
-            )
-
-            beGoneIf(tabCount == 1)
-        }
-    }
-
-    private fun setupTabColors() {
-        binding.apply {
-            val activeView = mainTabsHolder.getTabAt(mainViewPager.currentItem)?.customView
-            updateBottomTabItemColors(activeView, true, getSelectedTabDrawableIds()[mainViewPager.currentItem])
-
-            getInactiveTabIndexes(mainViewPager.currentItem).forEach { index ->
-                val inactiveView = mainTabsHolder.getTabAt(index)?.customView
-                updateBottomTabItemColors(inactiveView, false, getDeselectedTabDrawableIds()[index])
-            }
-
-            val bottomBarColor = getBottomNavigationBackgroundColor()
-            mainTabsHolder.setBackgroundColor(bottomBarColor)
-        }
-    }
-
-    private fun getTabIcon(position: Int): Drawable {
-        val drawableId = when (position) {
-            0 -> R.drawable.ic_folder_vector
-            1 -> R.drawable.ic_clock_vector
-            else -> R.drawable.ic_storage_vector
-        }
-
-        return resources.getColoredDrawableWithColor(drawableId, getProperTextColor())
-    }
-
-    private fun getTabLabel(position: Int): String {
-        val stringId = when (position) {
-            0 -> R.string.files_tab
-            1 -> R.string.recents
-            else -> R.string.storage
-        }
-
-        return resources.getString(stringId)
     }
 
     private fun checkOTGPath() {
@@ -456,64 +503,10 @@ class MainActivity : SimpleActivity() {
         }
     }
 
-    private fun openPath(path: String, forceRefresh: Boolean = false) {
-        var newPath = path
-        val file = File(path)
-        if (config.OTGPath.isNotEmpty() && config.OTGPath == path.trimEnd('/')) {
-            newPath = path
-        } else if (file.exists() && !file.isDirectory) {
-            newPath = file.parent
-        } else if (!file.exists() && !isPathOnOTG(newPath)) {
-            newPath = internalStoragePath
-        }
-
-        getItemsFragment()?.openPath(newPath, forceRefresh)
-    }
-
-    private fun goHome() {
-        if (config.homeFolder != getCurrentFragment()!!.currentPath) {
-            openPath(config.homeFolder)
-        }
-    }
-
     private fun showSortingDialog() {
-        ChangeSortingDialog(this, getCurrentFragment()!!.currentPath) {
+        val path = getCurrentFragment()?.currentPath ?: return
+        ChangeSortingDialog(this, path) {
             (getCurrentFragment() as? ItemsFragment)?.refreshFragment()
-        }
-    }
-
-    private fun addFavorite() {
-        config.addFavorite(getCurrentFragment()!!.currentPath)
-        refreshMenuItems()
-    }
-
-    private fun removeFavorite() {
-        config.removeFavorite(getCurrentFragment()!!.currentPath)
-        refreshMenuItems()
-    }
-
-    private fun toggleFilenameVisibility() {
-        config.displayFilenames = !config.displayFilenames
-        getAllFragments().forEach {
-            (it as? ItemOperationsListener)?.toggleFilenameVisibility()
-        }
-    }
-
-    private fun changeColumnCount() {
-        val items = ArrayList<RadioItem>()
-        for (i in 1..MAX_COLUMN_COUNT) {
-            items.add(RadioItem(i, resources.getQuantityString(R.plurals.column_counts, i, i)))
-        }
-
-        val currentColumnCount = config.fileColumnCnt
-        RadioGroupDialog(this, items, config.fileColumnCnt) {
-            val newColumnCount = it as Int
-            if (currentColumnCount != newColumnCount) {
-                config.fileColumnCnt = newColumnCount
-                getAllFragments().forEach {
-                    (it as? ItemOperationsListener)?.columnCountChanged()
-                }
-            }
         }
     }
 
@@ -523,51 +516,10 @@ class MainActivity : SimpleActivity() {
         }
     }
 
-    private fun goToFavorite() {
-        val favorites = config.favorites
-        val items = ArrayList<RadioItem>(favorites.size)
-        var currFavoriteIndex = -1
-
-        favorites.forEachIndexed { index, path ->
-            val visiblePath = humanizePath(path).replace("/", " / ")
-            items.add(RadioItem(index, visiblePath, path))
-            if (path == getCurrentFragment()!!.currentPath) {
-                currFavoriteIndex = index
-            }
-        }
-
-        RadioGroupDialog(this, items, currFavoriteIndex, R.string.go_to_favorite) {
-            openPath(it.toString())
-        }
-    }
-
-    private fun setAsHome() {
-        config.homeFolder = getCurrentFragment()!!.currentPath
-        toast(R.string.home_folder_updated)
-    }
-
     private fun changeViewType() {
-        ChangeViewTypeDialog(this, getCurrentFragment()!!.currentPath, getCurrentFragment() is ItemsFragment) {
-            getAllFragments().forEach {
-                it?.refreshFragment()
-            }
-        }
-    }
-
-    private fun tryToggleTemporarilyShowHidden() {
-        if (config.temporarilyShowHidden) {
-            toggleTemporarilyShowHidden(false)
-        } else {
-            handleHiddenFolderPasswordProtection {
-                toggleTemporarilyShowHidden(true)
-            }
-        }
-    }
-
-    private fun toggleTemporarilyShowHidden(show: Boolean) {
-        config.temporarilyShowHidden = show
-        getAllFragments().forEach {
-            it?.refreshFragment()
+        val fragment = getCurrentFragment() ?: return
+        ChangeViewTypeDialog(this, fragment.currentPath, fragment is ItemsFragment) {
+            getAllFragments().forEach { it?.refreshFragment() }
         }
     }
 
@@ -578,19 +530,10 @@ class MainActivity : SimpleActivity() {
 
     private fun launchAbout() {
         val licenses = LICENSE_GLIDE or LICENSE_PATTERN or LICENSE_REPRINT or LICENSE_GESTURE_VIEWS or LICENSE_AUTOFITTEXTVIEW or LICENSE_ZIP4J
-
         val faqItems = arrayListOf(
             FAQItem(R.string.faq_3_title_commons, R.string.faq_3_text_commons),
             FAQItem(R.string.faq_9_title_commons, R.string.faq_9_text_commons)
         )
-
-        if (resources.getBoolean(R.bool.is_google_play_build)) {
-            faqItems.add(FAQItem(R.string.faq_2_title_commons, R.string.faq_2_text_commons))
-            faqItems.add(FAQItem(R.string.faq_6_title_commons, R.string.faq_6_text_commons))
-            faqItems.add(FAQItem(R.string.faq_7_title_commons, R.string.faq_7_text_commons))
-            faqItems.add(FAQItem(R.string.faq_10_title_commons, R.string.faq_10_text_commons))
-        }
-
         startAboutActivity(R.string.app_name, licenses, BuildConfig.VERSION_NAME, faqItems, true)
     }
 
@@ -598,9 +541,7 @@ class MainActivity : SimpleActivity() {
         ensureBackgroundThread {
             config.isRootAvailable = RootTools.isRootAvailable()
             if (config.isRootAvailable && config.enableRootAccess) {
-                RootHelpers(this).askRootIfNeeded {
-                    config.enableRootAccess = it
-                }
+                RootHelpers(this).askRootIfNeeded { config.enableRootAccess = it }
             }
         }
     }
@@ -618,14 +559,12 @@ class MainActivity : SimpleActivity() {
     fun pickedPath(path: String) {
         val resultIntent = Intent()
         val uri = getFilePublicUri(File(path), BuildConfig.APPLICATION_ID)
-        val type = path.getMimeType()
-        resultIntent.setDataAndType(uri, type)
+        resultIntent.setDataAndType(uri, path.getMimeType())
         resultIntent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
         setResult(Activity.RESULT_OK, resultIntent)
         finish()
     }
 
-    // used at apps that have no file access at all, but need to work with files. For example Simple Calendar uses this at exporting events into a file
     fun createDocumentConfirmed(path: String) {
         val filename = intent.getStringExtra(Intent.EXTRA_TITLE) ?: ""
         if (filename.isEmpty()) {
@@ -640,8 +579,7 @@ class MainActivity : SimpleActivity() {
     private fun finishCreateDocumentIntent(path: String, filename: String) {
         val resultIntent = Intent()
         val uri = getFilePublicUri(File(path, filename), BuildConfig.APPLICATION_ID)
-        val type = path.getMimeType()
-        resultIntent.setDataAndType(uri, type)
+        resultIntent.setDataAndType(uri, path.getMimeType())
         resultIntent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         setResult(Activity.RESULT_OK, resultIntent)
         finish()
@@ -649,9 +587,8 @@ class MainActivity : SimpleActivity() {
 
     fun pickedRingtone(path: String) {
         val uri = getFilePublicUri(File(path), BuildConfig.APPLICATION_ID)
-        val type = path.getMimeType()
         Intent().apply {
-            setDataAndType(uri, type)
+            setDataAndType(uri, path.getMimeType())
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
             putExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, uri)
             setResult(Activity.RESULT_OK, this)
@@ -662,11 +599,7 @@ class MainActivity : SimpleActivity() {
     fun pickedPaths(paths: ArrayList<String>) {
         val newPaths = paths.map { getFilePublicUri(File(it), BuildConfig.APPLICATION_ID) } as ArrayList
         val clipData = ClipData("Attachment", arrayOf(paths.getMimeType()), ClipData.Item(newPaths.removeAt(0)))
-
-        newPaths.forEach {
-            clipData.addItem(ClipData.Item(it))
-        }
-
+        newPaths.forEach { clipData.addItem(ClipData.Item(it)) }
         Intent().apply {
             this.clipData = clipData
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -676,76 +609,24 @@ class MainActivity : SimpleActivity() {
     }
 
     fun openedDirectory() {
-        if (binding.mainMenu.isSearchOpen) {
-            binding.mainMenu.closeSearch()
+        if (isSearchExpanded) {
+            closeIosSearch()
         }
-    }
-
-    private fun getInactiveTabIndexes(activeIndex: Int) = (0 until binding.mainTabsHolder.tabCount).filter { it != activeIndex }
-
-    private fun getSelectedTabDrawableIds(): ArrayList<Int> {
-        val showTabs = config.showTabs
-        val icons = ArrayList<Int>()
-
-        if (showTabs and TAB_FILES != 0) {
-            icons.add(R.drawable.ic_folder_vector)
-        }
-
-        if (showTabs and TAB_RECENT_FILES != 0) {
-            icons.add(R.drawable.ic_clock_filled_vector)
-        }
-
-        if (showTabs and TAB_STORAGE_ANALYSIS != 0) {
-            icons.add(R.drawable.ic_storage_vector)
-        }
-
-        return icons
-    }
-
-    private fun getDeselectedTabDrawableIds(): ArrayList<Int> {
-        val showTabs = config.showTabs
-        val icons = ArrayList<Int>()
-
-        if (showTabs and TAB_FILES != 0) {
-            icons.add(R.drawable.ic_folder_outline_vector)
-        }
-
-        if (showTabs and TAB_RECENT_FILES != 0) {
-            icons.add(R.drawable.ic_clock_vector)
-        }
-
-        if (showTabs and TAB_STORAGE_ANALYSIS != 0) {
-            icons.add(R.drawable.ic_storage_vector)
-        }
-
-        return icons
     }
 
     private fun getRecentsFragment() = findViewById<RecentsFragment>(R.id.recents_fragment)
     private fun getItemsFragment() = findViewById<ItemsFragment>(R.id.items_fragment)
     private fun getStorageFragment() = findViewById<StorageFragment>(R.id.storage_fragment)
     private fun getAllFragments(): ArrayList<MyViewPagerFragment<*>?> =
-        arrayListOf(getItemsFragment(), getRecentsFragment(), getStorageFragment())
+        arrayListOf(getRecentsFragment(), getItemsFragment(), getStorageFragment())
 
     private fun getCurrentFragment(): MyViewPagerFragment<*>? {
-        val showTabs = config.showTabs
-        val fragments = arrayListOf<MyViewPagerFragment<*>>()
-        if (showTabs and TAB_FILES != 0) {
-            fragments.add(getItemsFragment())
+        return when (mTabsToShow.getOrNull(binding.mainViewPager.currentItem)) {
+            TAB_RECENT_FILES -> getRecentsFragment()
+            TAB_STORAGE_ANALYSIS -> getStorageFragment()
+            else -> getItemsFragment()
         }
-
-        if (showTabs and TAB_RECENT_FILES != 0) {
-            fragments.add(getRecentsFragment())
-        }
-
-        if (showTabs and TAB_STORAGE_ANALYSIS != 0) {
-            fragments.add(getStorageFragment())
-        }
-
-        return fragments.getOrNull(binding.mainViewPager.currentItem)
     }
-
-    private fun getTabsList() = arrayListOf(TAB_FILES, TAB_RECENT_FILES, TAB_STORAGE_ANALYSIS)
 
     private fun checkWhatsNewDialog() {
         arrayListOf<Release>().apply {

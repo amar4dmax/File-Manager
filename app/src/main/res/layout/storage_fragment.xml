@@ -9,13 +9,58 @@
     <androidx.core.widget.NestedScrollView
         android:id="@+id/storage_nested_scrollview"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="@dimen/ios_floating_bottom_clearance"
+        android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/storage_volumes_holder"
+            android:id="@+id/storage_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="6dp"
+                android:paddingBottom="16dp">
+
+                <TextView
+                    android:id="@+id/ios_storage_title"
+                    style="@style/IosLargeTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/storage" />
+
+                <FrameLayout
+                    android:id="@+id/ios_storage_more_btn"
+                    android:layout_width="@dimen/ios_glass_button_size"
+                    android:layout_height="@dimen/ios_glass_button_size"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/ios_storage_more_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_ios_more" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/storage_volumes_holder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>
 
@@ -35,22 +80,20 @@
             android:visibility="gone"
             app:hideAnimationBehavior="outward"
             app:showAnimationBehavior="inward"
-            app:showDelay="250"
-            tools:visibility="visible" />
+            app:showDelay="250" />
 
         <org.fossify.commons.views.MyTextView
             android:id="@+id/search_placeholder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_centerHorizontal="true"
-            android:alpha="0.8"
+            android:layout_marginTop="48dp"
+            android:alpha="0.6"
             android:gravity="center"
-            android:paddingStart="@dimen/activity_margin"
-            android:paddingTop="@dimen/activity_margin"
-            android:paddingEnd="@dimen/activity_margin"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
             android:text="@string/no_items_found"
-            android:textSize="@dimen/bigger_text_size"
-            android:textStyle="italic"
+            android:textSize="17sp"
             android:visibility="gone" />
 
         <org.fossify.commons.views.MyTextView
@@ -59,24 +102,23 @@
             android:layout_height="wrap_content"
             android:layout_below="@+id/search_placeholder"
             android:layout_centerHorizontal="true"
-            android:alpha="0.8"
-            android:background="?attr/selectableItemBackground"
+            android:alpha="0.55"
             android:gravity="center"
-            android:padding="@dimen/activity_margin"
+            android:padding="16dp"
             android:text="@string/type_2_characters"
-            android:textSize="@dimen/bigger_text_size"
-            android:textStyle="italic"
+            android:textSize="14sp"
             android:visibility="gone" />
 
         <org.fossify.commons.views.MyRecyclerView
             android:id="@+id/search_results_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_alignParentTop="true"
-            android:layout_alignParentBottom="true"
             android:clipToPadding="false"
             android:layoutAnimation="@anim/layout_animation"
-            android:paddingTop="@dimen/small_margin"
+            android:paddingStart="8dp"
+            android:paddingTop="48dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="@dimen/ios_floating_bottom_clearance"
             android:scrollbars="none"
             app:layoutManager="org.fossify.commons.views.MyGridLayoutManager" />
 

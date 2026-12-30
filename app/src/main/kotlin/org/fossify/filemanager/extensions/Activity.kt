@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.extensions.getFilenameFromPath
+import org.fossify.commons.extensions.getMimeType
 import org.fossify.commons.extensions.getMimeTypeFromUri
 import org.fossify.commons.extensions.getParentPath
 import org.fossify.commons.extensions.launchActivityIntent
@@ -19,12 +20,34 @@ import org.fossify.filemanager.helpers.OPEN_AS_IMAGE
 import org.fossify.filemanager.helpers.OPEN_AS_TEXT
 import org.fossify.filemanager.helpers.OPEN_AS_VIDEO
 import java.io.File
+import java.util.Locale
 
 fun Activity.sharePaths(paths: ArrayList<String>) {
     sharePathsIntent(paths, BuildConfig.APPLICATION_ID)
 }
 
 fun Activity.tryOpenPathIntent(path: String, forceChooser: Boolean, openAsType: Int = OPEN_AS_DEFAULT, finishActivity: Boolean = false) {
+    if (!forceChooser && openAsType == OPEN_AS_DEFAULT) {
+        val file = File(path)
+        val ext = file.extension.lowercase(Locale.getDefault())
+        val savedPkg = config.getAlwaysOpenWithPackage(ext)
+        if (savedPkg.isNotEmpty() && file.exists()) {
+            try {
+                val uri = FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.provider", file)
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, path.getMimeType().ifEmpty { "*/*" })
+                    setPackage(savedPkg)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(intent)
+                if (finishActivity) finish()
+                return
+            } catch (_: Exception) {
+                // Fall back to default open if saved app was uninstalled
+            }
+        }
+    }
+
     if (!forceChooser && path.endsWith(".apk", true)) {
         val uri = FileProvider.getUriForFile(
             this, "${BuildConfig.APPLICATION_ID}.provider", File(path)
@@ -78,7 +101,8 @@ fun BaseSimpleActivity.toggleItemVisibility(oldPath: String, hide: Boolean, call
 
     val newPath = "$path/$filename"
     if (oldPath != newPath) {
-        renameFile(oldPath, newPath, false) { success, useAndroid30Way ->
+        renameFile(oldPath, newPath, false) { _, _ ->
+            config.moveItemMetadata(oldPath, newPath)
             callback?.invoke(newPath)
         }
     }

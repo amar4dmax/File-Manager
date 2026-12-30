@@ -23,6 +23,17 @@ const val DISPLAY_FILE_NAMES = "display_file_names"
 const val SHOW_TABS = "show_tabs"
 const val WAS_STORAGE_ANALYSIS_TAB_ADDED = "was_storage_analysis_tab_added"
 
+// iOS 27 Files preferences
+const val LIQUID_GLASS_OPACITY = "ios27_liquid_glass_opacity"
+const val FOLDER_CUSTOM_COLORS = "ios27_folder_custom_colors"
+const val FOLDER_CUSTOM_EMOJIS = "ios27_folder_custom_emojis"
+const val ITEM_TAGS_MAP = "ios27_item_tags_map"
+const val ALWAYS_OPEN_WITH_MAP = "ios27_always_open_with_map"
+const val LOCATIONS_EXPANDED = "ios27_locations_expanded"
+const val FAVORITES_EXPANDED = "ios27_favorites_expanded"
+const val TAGS_EXPANDED = "ios27_tags_expanded"
+const val IOS_VIEW_INITIALIZED = "ios27_view_initialized"
+
 // open as
 const val OPEN_AS_DEFAULT = 0
 const val OPEN_AS_TEXT = 1

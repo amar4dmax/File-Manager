@@ -1,5 +1,18 @@
 <resources>
-    <dimen name="grid_view_icon_size">50dp</dimen>
-    <dimen name="storage_free_space_text_size">46sp</dimen>
+    <dimen name="grid_view_icon_size">64dp</dimen>
+    <dimen name="storage_free_space_text_size">42sp</dimen>
     <dimen name="default_status_action_height">86dp</dimen>
+
+    <!-- iOS 27 Files Layout Metrics -->
+    <dimen name="ios_screen_padding">16dp</dimen>
+    <dimen name="ios_card_radius">20dp</dimen>
+    <dimen name="ios_sheet_radius">28dp</dimen>
+    <dimen name="ios_pill_height">62dp</dimen>
+    <dimen name="ios_glass_button_size">42dp</dimen>
+    <dimen name="ios_large_title_size">32sp</dimen>
+    <dimen name="ios_section_title_size">20sp</dimen>
+    <dimen name="ios_row_title_size">16sp</dimen>
+    <dimen name="ios_row_subtitle_size">13sp</dimen>
+    <dimen name="ios_row_min_height">52dp</dimen>
+    <dimen name="ios_floating_bottom_clearance">108dp</dimen>
 </resources>

@@ -1,0 +1,77 @@
+name: Build & Sign iOS 27 Files APK
+
+on:
+  push:
+    branches:
+      - ios27-redesign
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-signed-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate release keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore keystore.jks \
+            -alias ios27files \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "ios27files2026" -keypass "ios27files2026" \
+            -dname "CN=Files iOS 27, OU=Mobile, O=Files, L=Algiers, ST=Algiers, C=DZ"
+          cat <<'EOF' > keystore.properties
+          storeFile=../keystore.jks
+          storePassword=ios27files2026
+          keyAlias=ios27files
+          keyPassword=ios27files2026
+          EOF
+
+      - name: Build signed FOSS Release APK
+        run: ./gradlew assembleFossRelease --no-daemon --stacktrace
+
+      - name: Locate and verify signed APK
+        id: apk
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/foss/release -name "*.apk" | head -n 1)
+          echo "Found APK: $APK_PATH"
+          cp "$APK_PATH" Files-iOS27-signed.apk
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs Files-iOS27-signed.apk
+          ls -lh Files-iOS27-signed.apk
+          echo "path=Files-iOS27-signed.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Files-iOS27-signed-apk
+          path: Files-iOS27-signed.apk
+          retention-days: 30
+
+      - name: Publish signed APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios27-v1.0.0-${{ github.run_number }}"
+          gh release create "$TAG" Files-iOS27-signed.apk \
+            --title "Files iOS 27 Edition ($TAG)" \
+            --notes "Signed Android APK transformed to match the iOS 27 Files app (Liquid Glass UI, customizable folders & emojis, 7 colored tags, Always Open With, Quick Look, segmented storage bar, Arabic & English)." \
+            --prerelease \
+            --target "${{ github.sha }}"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"

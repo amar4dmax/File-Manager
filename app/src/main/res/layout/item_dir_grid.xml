@@ -4,53 +4,81 @@
     android:id="@+id/item_frame"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:background="?attr/selectableItemBackgroundBorderless"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="@drawable/selector"
-    android:paddingStart="@dimen/small_margin"
-    android:paddingTop="@dimen/tiny_margin"
-    android:paddingEnd="@dimen/small_margin"
-    android:paddingBottom="@dimen/tiny_margin">
+    android:paddingStart="6dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="10dp">
 
     <RelativeLayout
         android:id="@+id/item_holder"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="@dimen/medium_margin">
+        android:layout_height="wrap_content">
 
         <ImageView
             android:id="@+id/item_icon"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_width="78dp"
+            android:layout_height="72dp"
             android:layout_centerHorizontal="true"
-            android:adjustViewBounds="true"
-            android:padding="@dimen/small_margin"
-            android:src="@drawable/ic_folder_vector" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_ios_folder_tab_filled" />
+
+        <ImageView
+            android:id="@+id/item_check"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_alignEnd="@+id/item_icon"
+            android:layout_alignParentTop="true"
+            android:background="@drawable/circle_background"
+            android:contentDescription="@null"
+            android:padding="4dp"
+            android:src="@drawable/ic_ios_check"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/item_name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@+id/item_icon"
+            android:layout_marginTop="4dp"
             android:ellipsize="middle"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center_horizontal"
-            android:paddingStart="@dimen/small_margin"
-            android:paddingEnd="@dimen/small_margin"
-            android:singleLine="true"
-            tools:text="Directory" />
+            android:maxLines="2"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:textSize="13sp"
+            tools:text="Downloads" />
 
-        <ImageView
-            android:id="@+id/item_check"
-            android:layout_width="@dimen/selection_check_size"
-            android:layout_height="@dimen/selection_check_size"
-            android:layout_alignEnd="@+id/item_icon"
-            android:layout_alignParentTop="true"
-            android:background="@drawable/circle_background"
-            android:contentDescription="@null"
-            android:padding="@dimen/tiny_margin"
-            android:src="@drawable/ic_check_vector"
-            android:visibility="gone" />
+        <LinearLayout
+            android:id="@+id/item_meta_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/item_name"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/item_tags_container"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+
+            <TextView
+                android:id="@+id/item_details"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:alpha="0.58"
+                android:maxLines="1"
+                android:textSize="11sp"
+                tools:text="12 items" />
+        </LinearLayout>
 
     </RelativeLayout>
 </FrameLayout>
