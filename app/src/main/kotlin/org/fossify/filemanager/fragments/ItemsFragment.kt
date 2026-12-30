@@ -32,7 +32,6 @@ import org.fossify.commons.extensions.getParentPath
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperSize
 import org.fossify.commons.extensions.getTextSize
-import org.fossify.commons.extensions.handleAndroidSAFDialog
 import org.fossify.commons.extensions.humanizePath
 import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isPathOnOTG
@@ -264,7 +263,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) :
             })
 
             entries.forEachIndexed { idx, entry ->
-                locCard.addView(createBrowseRow(entry.title, null, entry.iconRes, entry.tint, null, entry.onClick))
+                locCard.addView(createBrowseRow(entry.title, null, entry.iconRes, entry.tint, onClick = entry.onClick))
                 if (idx < entries.lastIndex) locCard.addView(createRowDivider(58f))
             }
             container.addView(locCard)
@@ -630,7 +629,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) :
                 val config = context!!.config
                 if (context.isRestrictedSAFOnlyRoot(path)) {
                     activity?.runOnUiThread { hideProgressBar() }
-                    activity?.handleAndroidSAFDialog(path, openInSystemAppAllowed = true) {
+                    (activity as? BaseSimpleActivity)?.handleAndroidSAFDialog(path, openInSystemAppAllowed = true) {
                         if (!it) {
                             activity?.toast(R.string.no_storage_permissions)
                             return@handleAndroidSAFDialog
